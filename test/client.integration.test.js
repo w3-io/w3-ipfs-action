@@ -16,10 +16,12 @@
  * Tips:
  *   - Use well-known, stable inputs (e.g. Vitalik's address, BTC/USD)
  *   - Assert structure, not exact values (prices change!)
- *   - Keep tests fast — one or two API calls, not exhaustive
+ *   - Keep tests fast -- one or two API calls, not exhaustive
  *
  * TODO: Uncomment and adapt one of the patterns below.
  */
+
+import { describe, test } from 'node:test'
 
 // import { Client } from '../src/client.js'
 
@@ -29,14 +31,10 @@
 // const describeIf = (cond) => (cond ? describe : describe.skip)
 //
 // describeIf(API_KEY)('Integration (live API)', () => {
-//   let client
-//   beforeAll(() => {
-//     client = new Client({ apiKey: API_KEY })
-//   })
-//
 //   test('returns valid data for known input', async () => {
+//     const client = new Client({ apiKey: API_KEY })
 //     const result = await client.exampleCommand('known-input')
-//     expect(result).toBeDefined()
+//     assert.ok(result)
 //   })
 // })
 
@@ -50,11 +48,11 @@
 //
 //   test('returns valid data', async () => {
 //     const result = await client.exampleCommand('known-input')
-//     expect(result).toBeDefined()
+//     assert.ok(result)
 //   })
 // })
 
-// Placeholder to keep Jest happy when everything is commented out
+// Placeholder to keep test runner happy when everything is commented out
 describe('integration tests', () => {
   test.skip('TODO: implement live API tests', () => {})
 })

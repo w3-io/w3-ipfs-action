@@ -13,30 +13,39 @@
  * TODO: Update imports to match your renamed client and error class.
  */
 
-import { jest } from '@jest/globals'
+import { describe, test, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
 import { readFileSync } from 'fs'
+import { W3ActionError } from '@w3-io/action-core'
 // TODO: Update these imports
-import { Client, ClientError } from '../src/client.js'
+import { Client } from '../src/client.js'
 
 const fixtureResponse = JSON.parse(
   readFileSync(new URL('../__fixtures__/api-response.json', import.meta.url)),
 )
 
-const mockFetch = jest.fn()
-global.fetch = mockFetch
+let fetchCalls = []
+let fetchResponses = []
+
+global.fetch = async (...args) => {
+  fetchCalls.push(args)
+  return fetchResponses.shift()
+}
 
 function mockOk(data) {
-  mockFetch.mockResolvedValueOnce({
+  fetchResponses.push({
     ok: true,
     status: 200,
+    json: async () => data,
     text: async () => JSON.stringify(data),
   })
 }
 
 function mockError(status, body) {
-  mockFetch.mockResolvedValueOnce({
+  fetchResponses.push({
     ok: false,
     status,
+    json: async () => JSON.parse(body),
     text: async () => body,
   })
 }
@@ -44,16 +53,17 @@ function mockError(status, body) {
 // TODO: Update describe block and tests for your client
 describe('Client', () => {
   beforeEach(() => {
-    mockFetch.mockReset()
+    fetchCalls = []
+    fetchResponses = []
   })
 
   test('constructor requires api key', () => {
-    expect(() => new Client({})).toThrow('API key is required')
+    assert.throws(() => new Client({}), /API key is required/)
   })
 
   test('constructor strips trailing slash from base URL', () => {
     const client = new Client({ apiKey: 'test', baseUrl: 'https://example.com/' })
-    expect(client.baseUrl).toBe('https://example.com')
+    assert.equal(client.baseUrl, 'https://example.com')
   })
 
   describe('exampleCommand', () => {
@@ -64,46 +74,46 @@ describe('Client', () => {
 
       await client.exampleCommand('test-input')
 
-      expect(mockFetch).toHaveBeenCalledWith(
-        'https://api.yourpartner.com/v1/example/test-input',
-        expect.objectContaining({
-          method: 'GET',
-          headers: expect.objectContaining({
-            'X-Api-Key': 'test-key',
-          }),
-        }),
-      )
+      assert.equal(fetchCalls.length, 1)
+      assert.equal(fetchCalls[0][0], 'https://api.yourpartner.com/v1/example/test-input')
+      assert.equal(fetchCalls[0][1].headers['X-Api-Key'], 'test-key')
     })
 
     test('requires input', async () => {
-      await expect(client.exampleCommand('')).rejects.toThrow('Input is required')
+      await assert.rejects(() => client.exampleCommand(''), /Input is required/)
     })
 
     test('throws on API error', async () => {
       mockError(500, 'Internal Server Error')
 
-      try {
-        await client.exampleCommand('test')
-      } catch (e) {
-        expect(e).toBeInstanceOf(ClientError)
-        expect(e.code).toBe('API_ERROR')
-        expect(e.status).toBe(500)
-      }
+      await assert.rejects(
+        () => client.exampleCommand('test'),
+        (e) => {
+          assert.ok(e instanceof W3ActionError)
+          assert.equal(e.code, 'HTTP_ERROR')
+          assert.equal(e.statusCode, 500)
+          return true
+        },
+      )
     })
 
     test('throws on invalid JSON response', async () => {
-      mockFetch.mockResolvedValueOnce({
+      fetchResponses.push({
         ok: true,
         status: 200,
+        json: async () => {
+          throw new SyntaxError('Unexpected token')
+        },
         text: async () => 'not json',
       })
 
-      try {
-        await client.exampleCommand('test')
-      } catch (e) {
-        expect(e).toBeInstanceOf(ClientError)
-        expect(e.code).toBe('PARSE_ERROR')
-      }
+      await assert.rejects(
+        () => client.exampleCommand('test'),
+        (e) => {
+          assert.ok(e instanceof SyntaxError)
+          return true
+        },
+      )
     })
   })
 })

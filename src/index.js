@@ -1,4 +1,4 @@
-import { createCommandRouter, handleError, setJsonOutput } from '@w3-io/action-core'
+import { createCommandRouter, setJsonOutput } from '@w3-io/action-core'
 import * as core from '@actions/core'
 // TODO: Import your client
 import { Client } from './client.js'

@@ -43,18 +43,15 @@ export class Client {
       throw new W3ActionError('MISSING_INPUT', 'Input is required')
     }
 
-    const { body } = await request(
-      `${this.baseUrl}/v1/example/${encodeURIComponent(input)}`,
-      {
-        headers: {
-          // TODO: Adjust auth header to match your partner's API.
-          // Common patterns:
-          //   'X-Api-Key': this.apiKey
-          //   'Authorization': `Bearer ${this.apiKey}`
-          'X-Api-Key': this.apiKey,
-        },
+    const { body } = await request(`${this.baseUrl}/v1/example/${encodeURIComponent(input)}`, {
+      headers: {
+        // TODO: Adjust auth header to match your partner's API.
+        // Common patterns:
+        //   'X-Api-Key': this.apiKey
+        //   'Authorization': `Bearer ${this.apiKey}`
+        'X-Api-Key': this.apiKey,
       },
-    )
+    })
 
     // TODO: Format the raw API response into a clean, stable structure.
     return body
