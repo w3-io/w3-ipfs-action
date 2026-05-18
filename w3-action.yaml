@@ -1,44 +1,144 @@
-# TODO: This file describes your action for the W3 MCP server.
-# AI agents use this to discover your action, understand its commands,
-# and generate correct workflow YAML. Keep it in sync with action.yml.
-#
-# On release, this file is synced to the MCP's registry.yaml.
+kind: integration
+name: IPFS
+version: 0.1.0
+repo: w3-io/w3-ipfs-action
+partner: ipfs
+description: >
+  IPFS content addressing and pinning. Upload data to IPFS, pin existing
+  CIDs to keep them available, fetch content by CID, and manage the pin
+  set. Backed by a configurable pinning service (Pinata, Web3.Storage,
+  Filebase, or any IPFS Pinning Service API-compatible provider).
+context: >
+  Use IPFS when the workflow needs durable, content-addressed storage
+  for arbitrary blobs — manifests, attestations, JSON payloads, images,
+  or model weights — addressable by a CID that downstream steps and
+  on-chain contracts can reference. CIDs are deterministic: the same
+  bytes always produce the same CID.
 
-kind: integration # integration | primitive | utility
-partner: yourpartner # TODO: machine-readable partner ID
-name: YourPartner Integration # TODO: human-readable name
-version: 1.0.0
-repo: w3-io/w3-yourpartner-action # TODO: your repo
+  For private or mutable storage, use a key-value store (mongodb, redis)
+  or object storage. For on-chain bytes (event payloads, calldata),
+  store directly on-chain — IPFS adds an extra fetch hop. For large
+  archival data with retention guarantees, consider Filecoin via the
+  filecoin action.
 
+  Cost model depends on the configured provider: Pinata charges per GB
+  pinned per month (free tier ~1 GB), Web3.Storage and Filebase have
+  generous free tiers backed by Filecoin. Bandwidth for gateway fetches
+  is typically free up to a quota.
+
+  Pinning is the durability primitive — an unpinned CID may be garbage
+  collected by the network. Pin operations are idempotent: pinning a
+  CID that is already pinned is a no-op. Unpin is reversible (just
+  re-pin), but if every pin across every provider is dropped, the
+  content may become unreachable.
+
+  Authentication: most providers use a bearer JWT (Pinata `PINATA_JWT`,
+  Web3.Storage `WEB3_STORAGE_TOKEN`). Set `api-key` to the JWT and
+  `api-url` to the provider's pinning service endpoint.
+
+  Typical sequence: `pin` (upload bytes, get CID) → store CID on-chain
+  or pass to next step → `get` (fetch by CID) → `list-pins` (verify
+  durability) → `unpin` (release when no longer needed).
 commands:
-  # TODO: Define each command your action supports. Example:
-  #
-  # - name: inspect
-  #   description: >
-  #     Risk assessment for a blockchain address. Returns per-chain
-  #     scores for fraud, compliance, and cyber risk.
-  #   inputs:
-  #     address:
-  #       type: string
-  #       required: true
-  #       description: Blockchain address to inspect
-  #     chain-id:
-  #       type: string
-  #       required: false
-  #       description: Filter to a specific chain
-  #   outputs:
-  #     result:
-  #       type: object
-  #       description: Full risk score breakdown
-
-  - name: example-command
-    description: TODO - describe what this command does
+  - name: pin
+    description: >
+      Upload bytes or a JSON payload to IPFS and pin it. Returns the
+      content CID (v1, base32) plus the pin status. Idempotent — pinning
+      identical bytes returns the existing CID. The pin is held by the
+      configured pinning service; for on-chain references, use the CID
+      directly (it is the content hash, not a provider-specific
+      identifier).
     inputs:
-      input:
+      data:
         type: string
-        required: true
-        description: TODO - describe this input
+        required: false
+        description: >
+          Raw content to upload. UTF-8 strings are pinned as-is; for
+          binary data, base64-encode and prefix with `base64:`. Exactly
+          one of `data` or `cid` must be supplied.
+      cid:
+        type: string
+        required: false
+        description: >
+          Pin an existing CID by hash (no upload). Used to keep content
+          someone else uploaded available on your pinning service.
+          Exactly one of `data` or `cid` must be supplied.
+      name:
+        type: string
+        required: false
+        description: >
+          Human-readable label stored alongside the pin. Useful for
+          `list-pins` filtering. Does not affect the CID.
     outputs:
       result:
         type: object
-        description: TODO - describe the output shape
+        description: >
+          `{cid, size, status, name, created}`. `cid` is the v1 base32
+          content identifier. `status` is one of `queued`, `pinning`,
+          `pinned`, `failed`.
+  - name: get
+    description: >
+      Fetch content by CID from the IPFS network via the configured
+      gateway. Returns the raw bytes (UTF-8 if decodable, otherwise
+      base64). For large payloads, prefer referencing the CID and
+      letting consumers fetch directly from the gateway.
+    inputs:
+      cid:
+        type: string
+        required: true
+        description: Content identifier (v0 or v1) to fetch.
+      timeout-ms:
+        type: string
+        required: false
+        description: >
+          Gateway fetch timeout in milliseconds. Defaults to 30000.
+          Increase for cold CIDs that may need DHT resolution.
+    outputs:
+      result:
+        type: object
+        description: >
+          `{cid, content, encoding, size}`. `encoding` is `utf-8` or
+          `base64`. `size` is bytes.
+  - name: list-pins
+    description: >
+      List pins on the configured pinning service. Useful for
+      reconciliation, audit, and pre-unpin verification. Supports
+      filtering by status and name prefix.
+    inputs:
+      status:
+        type: string
+        required: false
+        description: >
+          Filter by pin status: `queued`, `pinning`, `pinned`, or
+          `failed`. Omit to list all.
+      name:
+        type: string
+        required: false
+        description: Filter to pins whose label matches this prefix.
+      limit:
+        type: string
+        required: false
+        description: Maximum pins to return. Defaults to 100.
+    outputs:
+      result:
+        type: object
+        description: >
+          `{pins: [{cid, name, status, created, size}], count}`.
+  - name: unpin
+    description: >
+      Remove a pin from the configured pinning service. Idempotent —
+      unpinning a CID that is not pinned is a no-op. The CID itself
+      remains on the IPFS network until garbage-collected; other
+      services or peers may still hold their own pin. Reversible by
+      calling `pin` with the same CID.
+    inputs:
+      cid:
+        type: string
+        required: true
+        description: Content identifier to unpin from this provider.
+    outputs:
+      result:
+        type: object
+        description: >
+          `{cid, status: "unpinned"}` on success. If the CID was not
+          pinned, returns the same shape rather than erroring.
