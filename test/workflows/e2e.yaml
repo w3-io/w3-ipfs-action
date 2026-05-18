@@ -1,0 +1,76 @@
+# E2E Test Workflow -- IPFS
+#
+# Status: UNVERIFIED. The action source in src/ is still a template
+# stub; this workflow describes the intended E2E shape against the
+# command set declared in w3-action.yaml. Once src/ implements the
+# pinning-service client, run this workflow end-to-end and update
+# test/workflows/RESULTS.md with the actual results.
+#
+# Prerequisites:
+#   - IPFS_API_KEY -- bearer token for the configured pinning service.
+#     For Pinata, this is the PINATA_JWT from
+#     https://app.pinata.cloud/developers/api-keys. Web3.Storage and
+#     Filebase issue equivalent tokens.
+#   - IPFS_API_URL (optional) -- pinning service endpoint. Defaults to
+#     the IPFS Pinning Service API spec, configurable per provider.
+#
+# SKIP: large-file uploads (covered by provider-specific tests), CAR
+# imports (not in the v1 command surface), pinning policy / replica
+# count tuning (provider-specific extensions).
+
+name: ipfs-e2e
+on:
+  workflow_dispatch: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pin a small JSON payload
+        id: pin_json
+        uses: w3-io/w3-ipfs-action@v0
+        with:
+          command: pin
+          api-key: ${{ secrets.IPFS_API_KEY }}
+          api-url: ${{ secrets.IPFS_API_URL }}
+          data: '{"hello":"world","ts":"e2e"}'
+          name: e2e-json-payload
+
+      - name: Extract pinned CID
+        id: cid
+        run: |
+          echo "value=$(echo '${{ steps.pin_json.outputs.result }}' | jq -r '.cid')" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch the content back by CID
+        uses: w3-io/w3-ipfs-action@v0
+        with:
+          command: get
+          api-key: ${{ secrets.IPFS_API_KEY }}
+          api-url: ${{ secrets.IPFS_API_URL }}
+          cid: ${{ steps.cid.outputs.value }}
+
+      - name: List pinned CIDs
+        uses: w3-io/w3-ipfs-action@v0
+        with:
+          command: list-pins
+          api-key: ${{ secrets.IPFS_API_KEY }}
+          api-url: ${{ secrets.IPFS_API_URL }}
+          status: pinned
+          limit: '10'
+
+      - name: Pin an existing CID by hash
+        uses: w3-io/w3-ipfs-action@v0
+        with:
+          command: pin
+          api-key: ${{ secrets.IPFS_API_KEY }}
+          api-url: ${{ secrets.IPFS_API_URL }}
+          cid: ${{ steps.cid.outputs.value }}
+          name: e2e-pin-by-cid
+
+      - name: Unpin the test CID
+        uses: w3-io/w3-ipfs-action@v0
+        with:
+          command: unpin
+          api-key: ${{ secrets.IPFS_API_KEY }}
+          api-url: ${{ secrets.IPFS_API_URL }}
+          cid: ${{ steps.cid.outputs.value }}
